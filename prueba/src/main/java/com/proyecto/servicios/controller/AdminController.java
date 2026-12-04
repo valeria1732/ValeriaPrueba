@@ -19,11 +19,13 @@ import com.proyecto.servicios.service.SessionManagerService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -34,6 +36,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Slf4j
+@Validated
 @RestController
 @RequestMapping("/admin")
 @Tag(name = "Administración", description = "Endpoints de administración de usuarios, altas, bajas, saldos, PINs de seguridad y métricas globales")
@@ -211,9 +214,10 @@ public class AdminController {
     @Operation(summary = "Dar de baja (desactivar) a un usuario")
     @PostMapping("/usuarios/{id}/baja")
     @Transactional
-    public ResponseEntity<AdminUsuarioDto> darDeBajaUsuario(@PathVariable("id") Integer idUsuario) {
+    public ResponseEntity<AdminUsuarioDto> darDeBajaUsuario(
+            @PathVariable("id") @Positive(message = "El id de usuario debe ser positivo") Integer idUsuario) {
         UsuarioEntity usuario = usuarioRepository.findById(idUsuario)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuario));
+                .orElseThrow(() -> new com.proyecto.servicios.exception.UsuarioNotFoundException("Usuario no encontrado con ID: " + idUsuario));
 
         usuario.setActivo(false);
         usuarioRepository.save(usuario);
@@ -241,9 +245,10 @@ public class AdminController {
     @Operation(summary = "Dar de alta (reactivar) a un usuario previamente dado de baja")
     @PostMapping("/usuarios/{id}/alta")
     @Transactional
-    public ResponseEntity<AdminUsuarioDto> darDeAltaUsuario(@PathVariable("id") Integer idUsuario) {
+    public ResponseEntity<AdminUsuarioDto> darDeAltaUsuario(
+            @PathVariable("id") @Positive(message = "El id de usuario debe ser positivo") Integer idUsuario) {
         UsuarioEntity usuario = usuarioRepository.findById(idUsuario)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuario));
+                .orElseThrow(() -> new com.proyecto.servicios.exception.UsuarioNotFoundException("Usuario no encontrado con ID: " + idUsuario));
 
         usuario.setActivo(true);
         usuarioRepository.save(usuario);
@@ -282,26 +287,29 @@ public class AdminController {
     @PostMapping("/usuarios/{id}/saldo")
     @Transactional
     public ResponseEntity<AdminUsuarioDto> recargarSaldo(
-            @PathVariable("id") Integer idUsuario,
+            @PathVariable("id") @Positive(message = "El id de usuario debe ser positivo") Integer idUsuario,
             @Valid @RequestBody AdminRecargaRequest request) {
 
         UsuarioEntity usuario = usuarioRepository.findById(idUsuario)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuario));
+                .orElseThrow(() -> new com.proyecto.servicios.exception.UsuarioNotFoundException("Usuario no encontrado con ID: " + idUsuario));
 
         if (usuario.getCliente() == null) {
-            throw new IllegalStateException("El usuario no tiene un cliente vinculado");
+            throw new com.proyecto.servicios.exception.ClienteNotFoundException("El usuario no tiene un cliente vinculado");
         }
 
         Integer clienteId = usuario.getCliente().getId();
         List<CuentaEntity> cuentas = cuentaRepository.findByClienteId(clienteId);
-        CuentaEntity cuenta = cuentas.stream()
+        CuentaEntity cuentaObjetivo = cuentas.stream()
                 .filter(c -> "ACTIVA".equalsIgnoreCase(c.getEstatus()))
                 .findFirst()
                 .orElseGet(() -> cuentas.isEmpty() ? null : cuentas.get(0));
 
-        if (cuenta == null) {
-            throw new IllegalStateException("No se encontró cuenta bancaria activa para el cliente");
+        if (cuentaObjetivo == null) {
+            throw new com.proyecto.servicios.exception.CuentaNotFoundException("No se encontró cuenta bancaria activa para el cliente");
         }
+
+        CuentaEntity cuenta = cuentaRepository.findByNumeroCuentaWithLock(cuentaObjetivo.getNumeroCuenta())
+                .orElseThrow(() -> new com.proyecto.servicios.exception.CuentaNotFoundException("No se encontró cuenta bancaria: " + cuentaObjetivo.getNumeroCuenta()));
 
         BigDecimal saldoActual = cuenta.getSaldo() != null ? cuenta.getSaldo() : BigDecimal.ZERO;
         BigDecimal nuevoSaldo = saldoActual.add(request.getMonto());
@@ -316,12 +324,13 @@ public class AdminController {
 
     @Operation(summary = "Regenerar PIN de seguridad transaccional para un usuario")
     @PostMapping("/usuarios/{id}/regenerar-pin")
-    public ResponseEntity<Map<String, Object>> regenerarPin(@PathVariable("id") Integer idUsuario) {
+    public ResponseEntity<Map<String, Object>> regenerarPin(
+            @PathVariable("id") @Positive(message = "El id de usuario debe ser positivo") Integer idUsuario) {
         UsuarioEntity usuario = usuarioRepository.findById(idUsuario)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuario));
+                .orElseThrow(() -> new com.proyecto.servicios.exception.UsuarioNotFoundException("Usuario no encontrado con ID: " + idUsuario));
 
         String nuevoPin = sessionManagerService.generarPinTransaccional(usuario.getId(), usuario.getCorreo());
-        log.info("PIN de seguridad regenerado por administrador para usuario {}: {}", usuario.getCorreo(), nuevoPin);
+        log.info("PIN de seguridad regenerado por administrador para usuario {}", usuario.getCorreo());
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("usuarioId", usuario.getId());

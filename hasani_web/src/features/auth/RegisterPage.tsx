@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import { PasswordInput } from '../../components/PasswordInput';
 import { userMessage } from '../../core/errors';
 import { authService } from '../../data/authService';
 import type { RegistroRequest, CodigoPostalInfo } from '../../data/authService';
@@ -131,8 +132,6 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldWarnings, setFieldWarnings] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   
   // Domicilio dinámico por Código Postal
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
@@ -285,7 +284,7 @@ export function RegisterPage() {
         }
       }
     } else if (id === 'rfc') {
-      val = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      val = val.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '');
     } else if (id === 'municipio') {
       const munVal = val.trim();
       if (munVal.length >= 3) {
@@ -314,10 +313,8 @@ export function RegisterPage() {
       }
     }
 
-    if (maxLen && val.length >= maxLen) {
-      if (val.length > maxLen) {
-        val = val.slice(0, maxLen);
-      }
+    if (maxLen && val.length > maxLen) {
+      val = val.slice(0, maxLen);
       setFieldWarnings((prev) => ({ ...prev, [id]: 'Has superado el límite de caracteres permitido' }));
     } else {
       setFieldWarnings((prev) => {
@@ -826,18 +823,18 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={handlePrevStep}
-                className="btn btn-secondary"
-                style={{ padding: '12px 18px', fontSize: '14px', background: '#e2e8f0', color: '#1e293b', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+                className="btn"
+                style={{ padding: '10px 18px', fontSize: '14px' }}
               >
-                ⬅ Anterior
+                Anterior
               </button>
               <button
                 type="button"
                 onClick={handleNextStep2}
                 className="btn btn-primary"
-                style={{ minWidth: '180px', padding: '12px 20px', fontSize: '14px', fontWeight: 600 }}
+                style={{ minWidth: '180px', padding: '10px 20px', fontSize: '14px', fontWeight: 600 }}
               >
-                Siguiente: Contacto y Seguridad ➔
+                Siguiente: Contacto y Seguridad
               </button>
             </div>
           </div>
@@ -1011,39 +1008,19 @@ export function RegisterPage() {
 
             {/* Seguridad / Contraseñas */}
             <h3 style={{ fontSize: '15px', color: '#1e293b', marginTop: '18px', marginBottom: '10px' }}>
-              🔒 Credenciales de Acceso
+              Credenciales de Acceso
             </h3>
             <div className="grid-2">
-              <div className="field" style={{ position: 'relative' }}>
+              <div className="field">
                 <label htmlFor="password">Contraseña *</label>
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={form.password}
-                    maxLength={128}
-                    onChange={handleTextChange('password', 128)}
-                    style={{ width: '100%', paddingRight: '40px' }}
-                    placeholder="Mínimo 8 caracteres (mayús, min, núm, símb)"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: '16px',
-                      color: '#64748b',
-                    }}
-                    title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-                  >
-                    {showPassword ? '🙈' : '👁️'}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="password"
+                  autoComplete="new-password"
+                  value={form.password}
+                  maxLength={128}
+                  onChange={handleTextChange('password', 128)}
+                  placeholder="Mínimo 8 caracteres (mayús, min, núm, símb)"
+                />
                 {fieldWarnings['password'] && (
                   <span style={{ color: '#ef4444', fontSize: '11px', marginTop: '3px', display: 'block' }}>
                     {fieldWarnings['password']}
@@ -1051,49 +1028,29 @@ export function RegisterPage() {
                 )}
               </div>
 
-              <div className="field" style={{ position: 'relative' }}>
+              <div className="field">
                 <label htmlFor="confirm">Confirmar contraseña *</label>
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <input
-                    id="confirm"
-                    type={showConfirm ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={confirm}
-                    maxLength={128}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val.length >= 128) {
-                        setFieldWarnings((prev) => ({ ...prev, confirm: 'Has superado el límite de caracteres permitido' }));
-                      } else {
-                        setFieldWarnings((prev) => {
-                          if (!prev.confirm) return prev;
-                          const next = { ...prev };
-                          delete next.confirm;
-                          return next;
-                        });
-                      }
-                      setConfirm(val.slice(0, 128));
-                    }}
-                    style={{ width: '100%', paddingRight: '40px' }}
-                    placeholder="Confirma tu contraseña"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm(!showConfirm)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: '16px',
-                      color: '#64748b',
-                    }}
-                    title={showConfirm ? 'Ocultar contraseña' : 'Ver contraseña'}
-                  >
-                    {showConfirm ? '🙈' : '👁️'}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="confirm"
+                  autoComplete="new-password"
+                  value={confirm}
+                  maxLength={128}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.length > 128) {
+                      setFieldWarnings((prev) => ({ ...prev, confirm: 'Has superado el límite de caracteres permitido' }));
+                    } else {
+                      setFieldWarnings((prev) => {
+                        if (!prev.confirm) return prev;
+                        const next = { ...prev };
+                        delete next.confirm;
+                        return next;
+                      });
+                    }
+                    setConfirm(val.slice(0, 128));
+                  }}
+                  placeholder="Confirma tu contraseña"
+                />
                 {fieldWarnings['confirm'] && (
                   <span style={{ color: '#ef4444', fontSize: '11px', marginTop: '3px', display: 'block' }}>
                     {fieldWarnings['confirm']}
@@ -1112,13 +1069,13 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={handlePrevStep}
-                className="btn btn-secondary"
-                style={{ padding: '12px 18px', fontSize: '14px', background: '#e2e8f0', color: '#1e293b', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+                className="btn"
+                style={{ padding: '10px 18px', fontSize: '14px' }}
               >
-                ⬅ Anterior
+                Anterior
               </button>
-              <button type="submit" className="btn btn-primary" disabled={pending} style={{ minWidth: '180px', padding: '12px 20px', fontSize: '14px', fontWeight: 700 }}>
-                {pending ? 'Creando cuenta…' : 'Crear cuenta ✨'}
+              <button type="submit" className="btn btn-primary" disabled={pending} style={{ minWidth: '180px', padding: '10px 20px', fontSize: '14px', fontWeight: 700 }}>
+                {pending ? 'Creando cuenta…' : 'Crear cuenta'}
               </button>
             </div>
           </div>

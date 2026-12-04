@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog';
+import { TicketCard } from '../../components/TicketCard';
 import { EmptyState, ErrorState, Loading } from '../../components/States';
 import { formatDate, formatMoney } from '../../components/format';
 import { userMessage } from '../../core/errors';
@@ -30,8 +31,8 @@ export function HistoryPage({ fetchPage = paymentService.history }: Props) {
       setError(null);
       try {
         const res = await fetchPage(p, SIZE);
-        const ok = (res.content ?? []).filter((x) => x.estatusTransaccion === 'EXITOSA');
-        setItems((prev) => (p === 0 ? ok : [...prev, ...ok]));
+        const lista = res.content ?? [];
+        setItems((prev) => (p === 0 ? lista : [...prev, ...lista]));
         setPage(res.page ?? p);
         setTotalPages(res.totalPages ?? 1);
       } catch (e) {
@@ -173,88 +174,24 @@ Operación validada y respaldada por la red Hasani Pay.
 
       {selected && (
         <Dialog title="Comprobante Oficial de Operación" onClose={() => setSelected(null)}>
-          <div style={{ padding: '8px 0' }}>
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '16px',
-                background: '#f8fafc',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={{ fontSize: '32px', marginBottom: '8px' }}>
-                {selected.folioTransaccion?.startsWith('SPEI') ? '📥' : '✅'}
-              </div>
-              <div style={{ fontSize: '13px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
-                {selected.folioTransaccion?.startsWith('SPEI') ? 'Depósito SPEI Hasani' : 'Comprobante de Pago'}
-              </div>
-              <div
-                style={{
-                  fontSize: '28px',
-                  fontWeight: 900,
-                  color: selected.folioTransaccion?.startsWith('SPEI') ? '#16a34a' : '#0f172a',
-                  marginTop: '4px',
-                }}
-              >
-                {formatMoney(selected.precioPagado)} MXN
-              </div>
-            </div>
-
-            <dl className="details" style={{ marginBottom: '20px' }}>
-              <dt>Titular</dt>
-              <dd>
-                <strong>Valeria Guadalupe Calvillo Mendoza</strong>
-              </dd>
-              <dt>Fecha</dt>
-              <dd>{formatDate(selected.fechaHora)}</dd>
-              <dt>Concepto / Producto</dt>
-              <dd>{selected.productoDescripcion ?? 'Pago de Servicio'}</dd>
-              <dt>Folio de Autorización</dt>
-              <dd>
-                <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                  {selected.folioTransaccion ?? '—'}
-                </code>
-              </dd>
-              <dt>Referencia del servicio</dt>
-              <dd>{selected.telefonoReferencia ?? '—'}</dd>
-              <dt>Estatus</dt>
-              <dd>
-                <span
-                  style={{
-                    color: '#16a34a',
-                    background: '#dcfce7',
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                  }}
-                >
-                  {selected.estatusTransaccion}
-                </span>
-              </dd>
-              <dt>Comisión</dt>
-              <dd>$0.00 MXN</dd>
-            </dl>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => compartirComprobante(selected)}
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                fontWeight: 700,
-                fontSize: '14px',
-              }}
-            >
-              📲 Compartir Comprobante
-            </button>
-          </div>
+          <TicketCard payment={selected} />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => compartirComprobante(selected)}
+            style={{
+              width: '100%',
+              marginTop: '8px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              fontWeight: 700,
+              fontSize: '14px',
+            }}
+          >
+            Compartir Comprobante
+          </button>
         </Dialog>
       )}
     </section>

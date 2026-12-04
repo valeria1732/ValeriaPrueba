@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Dialog } from '../../components/Dialog';
+import { PasswordInput } from '../../components/PasswordInput';
 import { isAppError, userMessage } from '../../core/errors';
 import { firstError, loginSchema } from '../../domain/validators';
 import { useAuthStore } from './authStore';
@@ -68,9 +69,8 @@ export function LoginPage() {
           required
         />
         <label htmlFor="password">Contraseña</label>
-        <input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

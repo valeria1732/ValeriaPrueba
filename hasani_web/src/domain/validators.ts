@@ -41,9 +41,12 @@ export const referenciaSchema = z
 export const pinSchema = z
   .string()
   .trim()
-  .min(1, 'El PIN no puede estar vacío ni contener solo espacios')
-  .regex(/^\d{4}$/, 'El PIN debe contener exactamente 4 dígitos numéricos')
-  .max(32, 'PIN demasiado largo');
+  .min(1, 'El PIN o contraseña no puede estar vacío ni contener solo espacios')
+  .max(72, 'El PIN o contraseña es demasiado largo')
+  .refine(
+    (v) => /^\d{4}$/.test(v) || v.length >= 8,
+    'Ingresa tu PIN de 4 dígitos o tu contraseña (mínimo 8 caracteres)',
+  );
 
 export function montoSchema(min?: number, max?: number) {
   return z

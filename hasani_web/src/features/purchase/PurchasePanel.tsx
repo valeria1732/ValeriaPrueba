@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Dialog } from '../../components/Dialog';
+import { PasswordInput } from '../../components/PasswordInput';
+import { TicketCard } from '../../components/TicketCard';
 import { formatMoney } from '../../components/format';
 import { config } from '../../core/config';
 import { paymentService } from '../../data/paymentService';
@@ -129,6 +131,7 @@ function getRealPlans(p: Product): PlanItem[] {
 
 export function PurchasePanel({ product, api = paymentService, pollDelayMs, maxPolls }: Props) {
   const session = useAuthStore((s) => s.session);
+  const updateSaldo = useAuthStore((s) => s.updateSaldo);
   const { phase, outcome, submit, reset, busy } = usePurchase({ api, pollDelayMs, maxPolls });
 
   const plans = getRealPlans(product);
@@ -172,15 +175,18 @@ export function PurchasePanel({ product, api = paymentService, pollDelayMs, maxP
   }
 
   function confirm() {
+    if (busy) return;
     setConfirming(false);
-    if (!session) return;
+    if (!session || !session.numCuenta || !session.clienteId) {
+      setError('Tu sesión no tiene una cuenta bancaria válida asociada. Inicia sesión de nuevo.');
+      return;
+    }
     const parsed = montoSchema(product.montoMinimo, product.montoMaximo).parse(monto);
     const pinValue = pin;
     setPin('');
-    const cta = session.numCuenta || '0075875798';
     void submit({
-      numCuenta: cta,
-      clienteId: session.clienteId || 1004,
+      numCuenta: session.numCuenta,
+      clienteId: session.clienteId,
       idServicio: config.idServicio,
       idProducto: product.idProducto,
       precio: parsed,
@@ -190,6 +196,12 @@ export function PurchasePanel({ product, api = paymentService, pollDelayMs, maxP
       pin: pinValue,
     });
   }
+
+  useEffect(() => {
+    if (outcome?.kind === 'success' && typeof outcome.payment?.saldoRestante === 'number') {
+      updateSaldo(outcome.payment.saldoRestante);
+    }
+  }, [outcome, updateSaldo]);
 
   const showForm = phase === 'idle' || phase === 'submitting' || phase === 'polling';
 
@@ -274,9 +286,8 @@ export function PurchasePanel({ product, api = paymentService, pollDelayMs, maxP
             autoComplete="off"
           />
           <label htmlFor="pin">PIN de seguridad o Contraseña</label>
-          <input
+          <PasswordInput
             id="pin"
-            type="password"
             placeholder="PIN de seguridad de 4 dígitos o contraseña"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
@@ -307,8 +318,7 @@ export function PurchasePanel({ product, api = paymentService, pollDelayMs, maxP
             <strong>{TITLES[outcome.kind]}</strong>
           </p>
           <p>{outcome.message}</p>
-          {outcome.payment?.folioTransaccion && <p>Referencia: {outcome.payment.folioTransaccion}</p>}
-          {outcome.payment?.precioPagado !== undefined && <p>Monto: {formatMoney(outcome.payment.precioPagado)}</p>}
+          {outcome.payment && <TicketCard payment={outcome.payment} />}
           {UNRESOLVED.includes(outcome.kind) ? (
             <Link to="/historial" className="btn">
               Ver historial

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { EmptyState, ErrorState, Loading } from '../../components/States';
 import { ProductImage } from '../../components/ProductImage';
 import { formatMoney } from '../../components/format';
+import { userMessage } from '../../core/errors';
 import type { Product } from '../../domain/types';
 import { useCatalogStore } from './catalogStore';
 import { useAuthStore } from '../auth/authStore';
@@ -45,21 +46,29 @@ export function CatalogPage() {
   }
 
   function copiar(texto: string, label: string) {
-    navigator.clipboard.writeText(texto);
-    showToast(`✅ ${label} copiado al portapapeles`);
+    if (!navigator.clipboard?.writeText) {
+      showToast('No se pudo acceder al portapapeles');
+      return;
+    }
+    void navigator.clipboard.writeText(texto)
+      .then(() => showToast(`${label} copiado al portapapeles`))
+      .catch(() => showToast('No se pudo copiar al portapapeles'));
   }
 
   async function recibirDepositoDiario() {
     if (!session || depositando) return;
+    if (!session.numCuenta) {
+      showToast('No tienes una cuenta bancaria asociada en tu sesión');
+      return;
+    }
     setDepositando(true);
     try {
-      const cta = session.numCuenta || '0075875798';
-      const res = await paymentService.deposit(cta, 3000, 'Depósito diario SPEI Hasani Pay');
+      const res = await paymentService.deposit(session.numCuenta, 3000, 'Depósito diario SPEI Hasani Pay');
       const nuevo = res.saldoRestante ?? ((session.saldo ?? 0) + 3000);
       updateSaldo(nuevo);
-      showToast(`⚡ ¡Depósito de $3,000.00 MXN recibido con éxito! (Folio: ${res.folioTransaccion ?? 'SPEI'})`);
-    } catch (err: any) {
-      showToast(`❌ Error al aplicar depósito: ${err.message ?? err}`);
+      showToast(`Depósito de $3,000.00 MXN recibido (Folio: ${res.folioTransaccion ?? 'SPEI'})`);
+    } catch (err) {
+      showToast(userMessage(err));
     } finally {
       setDepositando(false);
     }
@@ -238,10 +247,19 @@ export function CatalogPage() {
               <button
                 type="button"
                 onClick={() => setOcultarSaldo(!ocultarSaldo)}
-                style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', fontSize: '16px' }}
-                title="Mostrar/ocultar saldo"
+                style={{
+                  background: 'rgba(255,255,255,0.14)',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+                title="Mostrar u ocultar saldo"
               >
-                {ocultarSaldo ? '👁️' : '🙈'}
+                {ocultarSaldo ? 'Mostrar' : 'Ocultar'}
               </button>
             </div>
           </div>
@@ -255,18 +273,15 @@ export function CatalogPage() {
                 background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: '12px',
-                padding: '12px 22px',
+                borderRadius: '10px',
+                padding: '10px 20px',
                 fontSize: '14px',
-                fontWeight: 800,
+                fontWeight: 700,
                 cursor: depositando ? 'not-allowed' : 'pointer',
-                boxShadow: '0 8px 20px -4px rgba(16, 185, 129, 0.5)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
+                boxShadow: '0 8px 20px -4px rgba(16, 185, 129, 0.45)',
               }}
             >
-              {depositando ? 'Procesando depósito SPEI…' : '⚡ Depositar Saldo (+$3,000 MXN)'}
+              {depositando ? 'Procesando depósito SPEI…' : 'Depositar Saldo (+$3,000 MXN)'}
             </button>
           ) : (
             <div
@@ -276,19 +291,53 @@ export function CatalogPage() {
                 padding: '10px 16px',
                 fontSize: '12px',
                 color: '#e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
               }}
             >
-              <span>🔒</span>
-              <span>Solo el Administrador puede acreditar depósitos directos a esta tarjeta.</span>
+              Solo el Administrador puede acreditar depósitos directos a esta tarjeta.
             </div>
           )}
         </div>
       </div>
 
-      <h1>Catálogo de Servicios y Recargas</h1>
+      <h1>Catálogos de GestoPago (Servicios y Recargas)</h1>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }} role="tablist" aria-label="Catálogos de GestoPago">
+        <button
+          type="button"
+          className={`btn ${category === '' ? 'btn-primary' : ''}`}
+          onClick={() => {
+            setCategory('');
+            setPage(0);
+          }}
+        >
+          Todos ({items.length})
+        </button>
+        {categories.map((c) => {
+          const count = items.filter((p) => p.categoria === c).length;
+          const label =
+            c === 'TELEFONIA'
+              ? 'Telefonía y Recargas'
+              : c === 'PAQUETES'
+                ? 'Paquetes e Internet'
+                : c === 'SERVICIOS'
+                  ? 'Pago de Servicios'
+                  : c === 'ENTRETENIMIENTO'
+                    ? 'Entretenimiento y Pines'
+                    : c;
+          return (
+            <button
+              key={c}
+              type="button"
+              className={`btn ${category === c ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setCategory(c);
+                setPage(0);
+              }}
+            >
+              {label} ({count})
+            </button>
+          );
+        })}
+      </div>
       <div className="filters">
         <div>
           <label htmlFor="search">Buscar</label>

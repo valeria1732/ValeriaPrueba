@@ -441,6 +441,7 @@ class PagoRequest {
   final String telefonoReferencia;
   final String bandera;
   final String pin;
+  final String? idempotencyKey;
 
   PagoRequest({
     required this.numeroCuenta,
@@ -452,22 +453,68 @@ class PagoRequest {
     required this.telefonoReferencia,
     this.bandera = '0',
     required this.pin,
+    this.idempotencyKey,
   });
 
   Map<String, dynamic> toJson() {
-    final cta = (numeroCuenta.trim().isNotEmpty) ? numeroCuenta.trim() : '0075875798';
+    final cta = numeroCuenta.trim();
     return {
       'numCuenta': cta,
       'numeroCuenta': cta,
-      'clienteId': clienteId > 0 ? clienteId : 1004,
+      'clienteId': clienteId,
       'idServicio': idServicio,
       'idProducto': idProducto,
       'precio': precio,
       'distribuidor': distribuidor,
-      'telefonoReferencia': telefonoReferencia,
+      'telefonoReferencia': telefonoReferencia.trim(),
       'bandera': bandera,
       'pin': pin,
+      if (idempotencyKey != null && idempotencyKey!.isNotEmpty) 'idempotencyKey': idempotencyKey,
     };
+  }
+}
+
+class TicketModel {
+  final String? titulo;
+  final String? folio;
+  final int? codigoRespuesta;
+  final String? producto;
+  final String? referencia;
+  final String? estatus;
+  final String? leyenda;
+  final String? emisor;
+  final String? upc;
+  final String? numeroAutorizacion;
+  final String? idTransaccionProveedor;
+
+  TicketModel({
+    this.titulo,
+    this.folio,
+    this.codigoRespuesta,
+    this.producto,
+    this.referencia,
+    this.estatus,
+    this.leyenda,
+    this.emisor,
+    this.upc,
+    this.numeroAutorizacion,
+    this.idTransaccionProveedor,
+  });
+
+  factory TicketModel.fromJson(Map<String, dynamic> json) {
+    return TicketModel(
+      titulo: json['titulo'] as String?,
+      folio: json['folio'] as String?,
+      codigoRespuesta: json['codigoRespuesta'] as int?,
+      producto: json['producto'] as String?,
+      referencia: json['referencia'] as String?,
+      estatus: json['estatus'] as String?,
+      leyenda: json['leyenda'] as String?,
+      emisor: json['emisor'] as String?,
+      upc: json['upc']?.toString(),
+      numeroAutorizacion: json['numeroAutorizacion']?.toString(),
+      idTransaccionProveedor: json['idTransaccionProveedor']?.toString(),
+    );
   }
 }
 
@@ -484,6 +531,7 @@ class PagoResponse {
   final double? precio;
   final DateTime? fecha;
   final String? productoDescripcion;
+  final TicketModel? ticket;
 
   PagoResponse({
     this.id,
@@ -498,6 +546,7 @@ class PagoResponse {
     this.precio,
     this.fecha,
     this.productoDescripcion,
+    this.ticket,
   });
 
   bool get esAbono =>
@@ -532,7 +581,7 @@ class PagoResponse {
     return PagoResponse(
       id: json['idTransaccion'] as int? ?? json['id'] as int?,
       folioAutorizacion: json['folioTransaccion'] as String? ?? json['folioAutorizacion'] as String? ?? json['folio'] as String?,
-      estatusTransaccion: json['estatusTransaccion'] as String? ?? json['estatus'] as String? ?? 'EXITOSA',
+      estatusTransaccion: json['estatusTransaccion'] as String? ?? json['estatus'] as String? ?? 'DESCONOCIDO',
       codigoRespuesta: json['codigo'] as int? ?? json['codigoRespuesta'] as int? ?? 0,
       mensajeRespuesta: json['mensaje'] as String? ?? json['mensajeRespuesta'] as String?,
       saldoPosterior: saldoPostVal,
@@ -542,6 +591,9 @@ class PagoResponse {
       precio: precioVal,
       fecha: parsedDate ?? DateTime.now(),
       productoDescripcion: json['productoDescripcion'] as String?,
+      ticket: json['ticket'] is Map<String, dynamic>
+          ? TicketModel.fromJson(json['ticket'] as Map<String, dynamic>)
+          : null,
     );
   }
 }

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { userMessage } from '../../core/errors';
+import { PasswordInput } from '../../components/PasswordInput';
 import { authService } from '../../data/authService';
 import { firstError, loginSchema, codigoRecuperacionSchema } from '../../domain/validators';
 
@@ -21,6 +22,7 @@ export function ForgotPasswordPage() {
   const [correo, setCorreo] = useState('');
   const [codigo, setCodigo] = useState('');
   const [nueva, setNueva] = useState('');
+  const [confirmar, setConfirmar] = useState('');
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -48,6 +50,9 @@ export function ForgotPasswordPage() {
     if (pending) return;
     const msg = firstError(codigoRecuperacionSchema.safeParse(codigo.trim())) ?? firstError(passwordSchema.safeParse(nueva));
     if (msg) return setError(msg);
+    if (nueva !== confirmar) {
+      return setError('Las contraseñas ingresadas no coinciden');
+    }
     setPending(true);
     setError(null);
     try {
@@ -107,12 +112,19 @@ export function ForgotPasswordPage() {
             autoFocus
           />
           <label htmlFor="nueva">Nueva contraseña</label>
-          <input
+          <PasswordInput
             id="nueva"
-            type="password"
             autoComplete="new-password"
             value={nueva}
             onChange={(e) => setNueva(e.target.value)}
+            maxLength={128}
+          />
+          <label htmlFor="confirmar">Confirmar nueva contraseña</label>
+          <PasswordInput
+            id="confirmar"
+            autoComplete="new-password"
+            value={confirmar}
+            onChange={(e) => setConfirmar(e.target.value)}
             maxLength={128}
           />
           <div aria-live="polite" className="form-error">

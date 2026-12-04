@@ -279,18 +279,9 @@ class _MainAppControllerState extends State<MainAppController> {
         _showConflictDialog = true;
       });
     } catch (e) {
-      // Modo resiliente sin servidor: enviar reto 2FA y código de verificación
       setState(() {
-        _challenge = LoginChallengeModel(
-          requiere2fa: true,
-          challengeId: 'OFFLINE_${correo.toLowerCase()}',
-          correo: correo,
-          mensaje: 'Hemos enviado un código de seguridad de 6 dígitos a tu correo electrónico registrado. Ingrésalo para verificar tu identidad y acceder.',
-          plataforma: 'MOBILE',
-          clienteId: 1004,
-        );
         _authLoading = false;
-        _authError = null;
+        _authError = e.toString().replaceAll('Exception:', '').trim();
       });
     }
   }
@@ -355,11 +346,10 @@ class _MainAppControllerState extends State<MainAppController> {
         _recuperarPaso = 2;
         _recuperarExito = (res['mensaje'] ?? 'Código de seguridad enviado a tu correo').toString();
       });
-    } catch (_) {
+    } catch (e) {
       setState(() {
         _recuperarLoading = false;
-        _recuperarPaso = 2;
-        _recuperarExito = 'Código de seguridad enviado a tu correo electrónico';
+        _recuperarError = e.toString().replaceAll('Exception:', '').trim();
       });
     }
   }
@@ -414,20 +404,10 @@ class _MainAppControllerState extends State<MainAppController> {
           ),
         );
       });
-    } catch (_) {
+    } catch (e) {
       setState(() {
         _recuperarLoading = false;
-        _isRecoveringPassword = false;
-        _emailController.text = correo;
-        _passwordController.text = pass;
-        _authError = null;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Contraseña actualizada exitosamente. Inicia sesión.'),
-            backgroundColor: Color(0xFF10B981),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _recuperarError = e.toString().replaceAll('Exception:', '').trim();
       });
     }
   }
@@ -1264,17 +1244,27 @@ class _MainAppControllerState extends State<MainAppController> {
                       TextField(
                         controller: montoCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'^\d{0,10}(\.\d{0,2})?$')),
+                        ],
                         decoration: InputDecoration(
                           hintText: 'Entre \$${producto.montoMinimo} y \$${producto.montoMaximo}',
                         ),
                       ),
                       const SizedBox(height: 12),
                       // Campo Referencia
-                      const Text('Teléfono o referencia (mínimo 6 dígitos)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF334155))),
+                      const Text('Teléfono o referencia (6 a 30 caracteres)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF334155))),
                       const SizedBox(height: 4),
                       TextField(
                         controller: refCtrl,
-                        decoration: const InputDecoration(hintText: 'Ej. 4281062640 o 5512345678'),
+                        maxLength: 30,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9A-Za-z\-]')),
+                        ],
+                        decoration: const InputDecoration(
+                          hintText: 'Ej. 4281062640 o 5512345678',
+                          counterText: '',
+                        ),
                       ),
                       const SizedBox(height: 12),
                       // Campo PIN de Seguridad (oculto)
@@ -1283,7 +1273,9 @@ class _MainAppControllerState extends State<MainAppController> {
                       TextField(
                         controller: pinCtrl,
                         obscureText: true,
+                        keyboardType: TextInputType.number,
                         maxLength: 4,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         decoration: const InputDecoration(
                           hintText: 'PIN de 4 dígitos enviado a tu correo',
                           counterText: '',
@@ -1322,9 +1314,14 @@ class _MainAppControllerState extends State<MainAppController> {
                             onPressed: isSubmitting
                                 ? null
                                 : () async {
-                                    final monto = double.tryParse(montoCtrl.text.trim());
+                                    final montoTxt = montoCtrl.text.trim();
+                                    if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(montoTxt)) {
+                                      setModalState(() => localError = 'Ingresa un monto válido (máximo 2 decimales)');
+                                      return;
+                                    }
+                                    final monto = double.tryParse(montoTxt);
                                     if (monto == null || monto <= 0) {
-                                      setModalState(() => localError = 'Ingresa un monto válido');
+                                      setModalState(() => localError = 'Ingresa un monto válido mayor a cero');
                                       return;
                                     }
                                     if (producto.montoMinimo != null && monto < producto.montoMinimo!) {
@@ -1339,12 +1336,18 @@ class _MainAppControllerState extends State<MainAppController> {
                                       setModalState(() => localError = '⚠️ Saldo insuficiente en tu tarjeta. Saldo actual: ${_currencyFormat.format(_session!.saldo)}, Monto a pagar: ${_currencyFormat.format(monto)}. Solicita una recarga al Administrador.');
                                       return;
                                     }
-                                    if (refCtrl.text.trim().length < 6) {
-                                      setModalState(() => localError = 'La referencia debe contener al menos 6 dígitos');
+                                    final refTxt = refCtrl.text.trim();
+                                    if (!RegExp(r'^[0-9A-Za-z\-]{6,30}$').hasMatch(refTxt)) {
+                                      setModalState(() => localError = 'La referencia debe tener entre 6 y 30 caracteres alfanuméricos');
                                       return;
                                     }
-                                    if (pinCtrl.text.trim().length != 4) {
-                                      setModalState(() => localError = 'Ingresa tu PIN de seguridad de 4 dígitos');
+                                    final pinTxt = pinCtrl.text.trim();
+                                    if (!RegExp(r'^\d{4}$').hasMatch(pinTxt)) {
+                                      setModalState(() => localError = 'Ingresa tu PIN de seguridad de 4 dígitos numéricos');
+                                      return;
+                                    }
+                                    if (_session == null || _session!.numCuenta.trim().isEmpty || _session!.clienteId <= 0) {
+                                      setModalState(() => localError = 'Tu sesión no tiene una cuenta bancaria válida asociada.');
                                       return;
                                     }
 
@@ -1354,15 +1357,12 @@ class _MainAppControllerState extends State<MainAppController> {
                                     });
 
                                     try {
-                                      final ctaFinal = (_session?.numCuenta != null && _session!.numCuenta.trim().isNotEmpty)
-                                          ? _session!.numCuenta.trim()
-                                          : '0075875798';
                                       final req = PagoRequest(
-                                        numeroCuenta: ctaFinal,
-                                        clienteId: (_session?.clienteId != null && _session!.clienteId > 0) ? _session!.clienteId : 1004,
+                                        numeroCuenta: _session!.numCuenta.trim(),
+                                        clienteId: _session!.clienteId,
                                         idProducto: producto.idProducto,
                                         precio: monto,
-                                        telefonoReferencia: refCtrl.text.trim(),
+                                        telefonoReferencia: refTxt,
                                         pin: pinCtrl.text.trim(),
                                       );
                                       final resp = await HasaniApiService.procesarPago(_session!.token, req);
@@ -1381,7 +1381,7 @@ class _MainAppControllerState extends State<MainAppController> {
                                             token: _session!.token,
                                             correo: _session!.correo,
                                             clienteId: _session!.clienteId,
-                                            numCuenta: ctaFinal,
+                                            numCuenta: _session!.numCuenta.trim(),
                                             saldo: resp.saldoPosterior!,
                                             rol: _session!.rol,
                                             pinSeguridad: _session!.pinSeguridad,
@@ -1988,6 +1988,12 @@ Comprobante digital verificado por Hasani Pay & SPEI.
     );
   }
 
+  String _maskCuenta(String? cuenta) {
+    final c = (cuenta ?? '').trim();
+    if (c.isEmpty) return '—';
+    return c.length >= 4 ? '•••• ${c.substring(c.length - 4)}' : c;
+  }
+
   void _mostrarComprobanteDialog(
     PagoResponse resp, {
     String? productoNombre,
@@ -2003,7 +2009,15 @@ Comprobante digital verificado por Hasani Pay & SPEI.
     final saldoFinal = resp.saldoPosterior ?? _session?.saldo ?? 0.0;
     final titular = _session?.nombreTitular ?? 'Valeria Guadalupe Calvillo Mendoza';
 
-    if (!esAbono) {
+    final estatusUpper = (resp.estatusTransaccion ?? '').toUpperCase();
+    final esRechazada = !esAbono &&
+        (estatusUpper == 'RECHAZADA' ||
+            estatusUpper == 'REVERSADA' ||
+            resp.codigoRespuesta == -1 ||
+            (resp.codigoRespuesta != null && resp.codigoRespuesta != 0));
+    final esPendiente = !esAbono && !esRechazada && (estatusUpper == 'PENDIENTE' || estatusUpper == 'PENDIENTE_CONCILIACION');
+
+    if (!esAbono && !esRechazada && !esPendiente) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 600), () {
           if (!mounted) return;
@@ -2038,19 +2052,46 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Ícono de éxito estilo Mercado Pago
+                  // Ícono de estado (éxito / rechazo -1 / pendiente)
                   Center(
                     child: Container(
                       width: 60,
                       height: 60,
                       decoration: BoxDecoration(
-                        color: esAbono ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                        color: esRechazada
+                            ? const Color(0xFFFEE2E2)
+                            : esPendiente
+                                ? const Color(0xFFFEF3C7)
+                                : esAbono
+                                    ? const Color(0xFFDCFCE7)
+                                    : const Color(0xFFEFF6FF),
                         shape: BoxShape.circle,
-                        border: Border.all(color: esAbono ? const Color(0xFF86EFAC) : const Color(0xFF93C5FD), width: 2),
+                        border: Border.all(
+                          color: esRechazada
+                              ? const Color(0xFFFCA5A5)
+                              : esPendiente
+                                  ? const Color(0xFFFCD34D)
+                                  : esAbono
+                                      ? const Color(0xFF86EFAC)
+                                      : const Color(0xFF93C5FD),
+                          width: 2,
+                        ),
                       ),
                       child: Icon(
-                        esAbono ? Icons.arrow_downward_rounded : Icons.check_circle_rounded,
-                        color: esAbono ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                        esRechazada
+                            ? Icons.cancel_rounded
+                            : esPendiente
+                                ? Icons.hourglass_top_rounded
+                                : esAbono
+                                    ? Icons.arrow_downward_rounded
+                                    : Icons.check_circle_rounded,
+                        color: esRechazada
+                            ? const Color(0xFFDC2626)
+                            : esPendiente
+                                ? const Color(0xFFD97706)
+                                : esAbono
+                                    ? const Color(0xFF16A34A)
+                                    : const Color(0xFF2563EB),
                         size: 34,
                       ),
                     ),
@@ -2058,15 +2099,32 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                   const SizedBox(height: 12),
                   Center(
                     child: Text(
-                      esAbono ? '¡Depósito Acreditado!' : '¡Pago Realizado con Éxito!',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                      esRechazada
+                          ? (resp.ticket?.titulo ?? 'COMPROBANTE DE PAGO RECHAZADO')
+                          : esPendiente
+                              ? 'Pago en Proceso de Conciliación'
+                              : esAbono
+                                  ? '¡Depósito Acreditado!'
+                                  : '¡Pago Realizado con Éxito!',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: esRechazada ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Center(
                     child: Text(
-                      esAbono ? 'Transferencia SPEI recibida en tu cuenta Hasani' : 'Operación autorizada y aplicada en tu tarjeta digital',
+                      esRechazada
+                          ? (resp.ticket?.leyenda ??
+                              'Operación rechazada por GestoPago (Código ${resp.codigoRespuesta ?? -1}). No se aplicó ningún cargo a tu cuenta.')
+                          : esPendiente
+                              ? 'No repitas la operación; revisa tu historial más tarde.'
+                              : esAbono
+                                  ? 'Transferencia SPEI recibida en tu cuenta Hasani'
+                                  : 'Operación autorizada y aplicada en tu tarjeta digital',
                       style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       textAlign: TextAlign.center,
                     ),
@@ -2075,11 +2133,15 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                   // Monto destacado
                   Center(
                     child: Text(
-                      '${esAbono ? "+" : "-"}${_currencyFormat.format(montoFinal)}',
+                      '${esRechazada ? "" : (esAbono ? "+" : "-")}${_currencyFormat.format(montoFinal)}',
                       style: TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.w900,
-                        color: esAbono ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+                        color: esRechazada
+                            ? const Color(0xFFDC2626)
+                            : esAbono
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFF0F172A),
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -2095,12 +2157,19 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                     ),
                     child: Column(
                       children: [
-                        _buildReceiptRow('Folio Operación', folioFinal, isBold: true),
+                        _buildReceiptRow('Folio de Control', '#$folioFinal', isBold: true),
                         _buildReceiptRow('Tipo', esAbono ? 'Depósito / Abono SPEI' : 'Pago de Servicio'),
                         _buildReceiptRow('Concepto', conceptoFinal),
-                        _buildReceiptRow('Referencia', refFinal),
+                        _buildReceiptRow('Referencia / Teléfono', refFinal),
+                        if (resp.ticket?.upc != null) _buildReceiptRow('Código UPC', resp.ticket!.upc!),
+                        if (resp.ticket?.numeroAutorizacion != null)
+                          _buildReceiptRow('No. Autorización', resp.ticket!.numeroAutorizacion!),
+                        if (resp.ticket?.idTransaccionProveedor != null)
+                          _buildReceiptRow('ID Transacción Proveedor', resp.ticket!.idTransaccionProveedor!),
+                        if (!esAbono)
+                          _buildReceiptRow('Código GestoPago', '${resp.codigoRespuesta ?? (esRechazada ? -1 : 0)}'),
                         _buildReceiptRow('Titular', titular),
-                        _buildReceiptRow('Tarjeta Débito', '•••• 5798'),
+                        _buildReceiptRow('Cuenta Bancaria', _maskCuenta(resp.numeroCuenta ?? _session?.numCuenta)),
                         _buildReceiptRow('Fecha y Hora', fechaFinal),
                         _buildReceiptRow('Comisión', '\$0.00 MXN', isHighlight: true),
                         const SizedBox(height: 6),
@@ -2111,13 +2180,35 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
+                                color: esRechazada
+                                    ? const Color(0xFFFEE2E2)
+                                    : esPendiente
+                                        ? const Color(0xFFFEF3C7)
+                                        : const Color(0xFFDCFCE7),
                                 borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: const Color(0xFF86EFAC)),
+                                border: Border.all(
+                                  color: esRechazada
+                                      ? const Color(0xFFFCA5A5)
+                                      : esPendiente
+                                          ? const Color(0xFFFCD34D)
+                                          : const Color(0xFF86EFAC),
+                                ),
                               ),
-                              child: const Text(
-                                '✓ APROBADO',
-                                style: TextStyle(color: Color(0xFF15803D), fontSize: 11, fontWeight: FontWeight.bold),
+                              child: Text(
+                                esRechazada
+                                    ? '✕ RECHAZADA'
+                                    : esPendiente
+                                        ? '⏳ EN CONCILIACIÓN'
+                                        : '✓ APROBADO',
+                                style: TextStyle(
+                                  color: esRechazada
+                                      ? const Color(0xFF991B1B)
+                                      : esPendiente
+                                          ? const Color(0xFF92400E)
+                                          : const Color(0xFF15803D),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
@@ -2126,7 +2217,8 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // Sello Digital
+                  // Sello Digital (solo operaciones aprobadas)
+                  if (!esRechazada)
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -2145,7 +2237,7 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                       ],
                     ),
                   ),
-                  if (!esAbono) ...[
+                  if (!esAbono && !esRechazada && !esPendiente) ...[
                     const SizedBox(height: 12),
                     // Tarjeta SMS Simulado para el número
                     InkWell(
@@ -3550,7 +3642,9 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                                 TextField(
                                   controller: pinCtrl,
                                   obscureText: true,
+                                  keyboardType: TextInputType.number,
                                   maxLength: 4,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 2),
                                   decoration: InputDecoration(
@@ -3573,6 +3667,9 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                                 TextField(
                                   controller: montoCtrl,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(RegExp(r'^\d{0,10}(\.\d{0,2})?$')),
+                                  ],
                                   style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF0F172A)),
                                   decoration: InputDecoration(
                                     prefixText: '\$ ',
@@ -3629,22 +3726,39 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                             onPressed: isSubmitting
                                 ? null
                                 : () async {
-                                    final monto = double.tryParse(montoCtrl.text.trim());
+                                    final montoTxt = montoCtrl.text.trim();
+                                    if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(montoTxt)) {
+                                      setModalState(() => localError = 'Ingresa un monto válido (máximo 2 decimales)');
+                                      return;
+                                    }
+                                    final monto = double.tryParse(montoTxt);
                                     if (monto == null || monto <= 0) {
-                                      setModalState(() => localError = 'Ingresa un monto válido');
+                                      setModalState(() => localError = 'Ingresa un monto válido mayor a cero');
+                                      return;
+                                    }
+                                    if (prodActual.montoMinimo != null && monto < prodActual.montoMinimo!) {
+                                      setModalState(() => localError = 'El monto mínimo es ${_currencyFormat.format(prodActual.montoMinimo)}');
+                                      return;
+                                    }
+                                    if (prodActual.montoMaximo != null && monto > prodActual.montoMaximo!) {
+                                      setModalState(() => localError = 'El monto máximo es ${_currencyFormat.format(prodActual.montoMaximo)}');
                                       return;
                                     }
                                     final tel = telCtrl.text.trim();
-                                    if (tel.length != 10) {
-                                      setModalState(() => localError = 'Ingresa un número celular válido de 10 dígitos');
+                                    if (!RegExp(r'^\d{10}$').hasMatch(tel)) {
+                                      setModalState(() => localError = 'Ingresa un número celular válido de 10 dígitos numéricos');
                                       return;
                                     }
-                                    if (pinCtrl.text.trim().length != 4) {
-                                      setModalState(() => localError = 'Ingresa tu PIN de seguridad de 4 dígitos');
+                                    if (!RegExp(r'^\d{4}$').hasMatch(pinCtrl.text.trim())) {
+                                      setModalState(() => localError = 'Ingresa tu PIN de seguridad de 4 dígitos numéricos');
                                       return;
                                     }
                                     if (_session != null && monto > _session!.saldo) {
                                       setModalState(() => localError = 'Saldo insuficiente. Saldo disponible: ' + _currencyFormat.format(_session!.saldo));
+                                      return;
+                                    }
+                                    if (_session == null || _session!.numCuenta.trim().isEmpty || _session!.clienteId <= 0) {
+                                      setModalState(() => localError = 'Tu sesión no tiene una cuenta bancaria válida asociada.');
                                       return;
                                     }
 
@@ -3654,12 +3768,9 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                                     });
 
                                     try {
-                                      final ctaFinal = (_session?.numCuenta != null && _session!.numCuenta.trim().isNotEmpty)
-                                          ? _session!.numCuenta.trim()
-                                          : '0075875798';
                                       final req = PagoRequest(
-                                        numeroCuenta: ctaFinal,
-                                        clienteId: (_session?.clienteId != null && _session!.clienteId > 0) ? _session!.clienteId : 1004,
+                                        numeroCuenta: _session!.numCuenta.trim(),
+                                        clienteId: _session!.clienteId,
                                         idProducto: prodActual.idProducto,
                                         precio: monto,
                                         telefonoReferencia: tel,
@@ -3682,7 +3793,7 @@ Comprobante digital verificado por Hasani Pay & SPEI.
                                             token: _session!.token,
                                             correo: _session!.correo,
                                             clienteId: _session!.clienteId,
-                                            numCuenta: ctaFinal,
+                                            numCuenta: _session!.numCuenta.trim(),
                                             saldo: resp.saldoPosterior!,
                                             rol: _session!.rol,
                                             pinSeguridad: _session!.pinSeguridad,

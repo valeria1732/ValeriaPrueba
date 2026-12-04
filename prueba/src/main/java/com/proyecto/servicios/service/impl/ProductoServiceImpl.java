@@ -77,7 +77,7 @@ public class ProductoServiceImpl implements ProductoService {
                 // Garantizar asignación de imágenes y texto limpio sin mojibake
                 for (GestoPagoProductResponse p : response.getProductos()) {
                     p.setDescripcion(corregirTexto(p.getDescripcion()));
-                    p.setCategoria(corregirTexto(p.getCategoria()));
+                    p.setCategoria(normalizarCategoria(corregirTexto(p.getCategoria()), p.getDescripcion()));
                     if (StringUtils.isBlank(p.getImagenUrl())) {
                         p.setImagenUrl(resolverImagenUrl(p.getDescripcion(), p.getCodigo()));
                     }
@@ -133,7 +133,7 @@ public class ProductoServiceImpl implements ProductoService {
                             .idProducto(e.getIdProducto())
                             .codigo(e.getCodigo())
                             .descripcion(corregirTexto(e.getDescripcion()))
-                            .categoria(corregirTexto(e.getCategoria()))
+                            .categoria(normalizarCategoria(corregirTexto(e.getCategoria()), e.getDescripcion()))
                             .montoMinimo(e.getMontoMinimo())
                             .montoMaximo(e.getMontoMaximo())
                             .comision(e.getComision())
@@ -177,6 +177,48 @@ public class ProductoServiceImpl implements ProductoService {
         }
 
         throw new GestoPagoAuthException("No se encontró ningún Bearer Token configurado o disponible para la integración");
+    }
+
+    @Override
+    public java.util.Map<String, List<GestoPagoProductResponse>> obtenerCatalogosAgrupados() {
+        GestoPagoProductListResponse lista = obtenerListaProductos();
+        java.util.Map<String, List<GestoPagoProductResponse>> agrupados = new java.util.LinkedHashMap<>();
+        agrupados.put("TELEFONIA", new java.util.ArrayList<>());
+        agrupados.put("PAQUETES", new java.util.ArrayList<>());
+        agrupados.put("SERVICIOS", new java.util.ArrayList<>());
+        agrupados.put("ENTRETENIMIENTO", new java.util.ArrayList<>());
+        agrupados.put("OTROS", new java.util.ArrayList<>());
+
+        if (lista != null && lista.getProductos() != null) {
+            for (GestoPagoProductResponse p : lista.getProductos()) {
+                String cat = normalizarCategoria(p.getCategoria(), p.getDescripcion());
+                p.setCategoria(cat);
+                agrupados.computeIfAbsent(cat, k -> new java.util.ArrayList<>()).add(p);
+            }
+        }
+        agrupados.entrySet().removeIf(e -> e.getValue().isEmpty());
+        return agrupados;
+    }
+
+    public static String normalizarCategoria(String categoria, String descripcion) {
+        String c = (categoria != null ? categoria : "").trim().toUpperCase();
+        String d = (descripcion != null ? descripcion : "").trim().toUpperCase();
+        if (c.contains("PAQUETE") || c.contains("INTERNET") || d.contains("PAQUETE") || d.contains("AMIGO SIN LIMITE")) {
+            return "PAQUETES";
+        }
+        if (c.contains("TELEFON") || c.contains("RECARGA") || c.contains("TIEMPO AIRE") || c.contains("TAE")
+                || d.contains("TELCEL") || d.contains("MOVISTAR") || d.contains("AT&T") || d.contains("ATT") || d.contains("UNEFON") || d.contains("BAIT")) {
+            return "TELEFONIA";
+        }
+        if (c.contains("ENTRETENIMIENTO") || c.contains("PIN") || c.contains("JUEGO") || c.contains("GIFT") || c.contains("STREAM")
+                || d.contains("NETFLIX") || d.contains("SPOTIFY") || d.contains("XBOX") || d.contains("PLAYSTATION") || d.contains("AMAZON") || d.contains("GOOGLE PLAY")) {
+            return "ENTRETENIMIENTO";
+        }
+        if (c.contains("SERVICIO") || c.contains("LUZ") || c.contains("AGUA") || c.contains("GAS") || c.contains("TV")
+                || d.contains("CFE") || d.contains("TELMEX") || d.contains("IZZI") || d.contains("TOTALPLAY") || d.contains("NATURGY")) {
+            return "SERVICIOS";
+        }
+        return c.isEmpty() ? "OTROS" : c;
     }
 
     @Override
